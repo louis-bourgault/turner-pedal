@@ -2,9 +2,12 @@
 #include <bluefruit.h>
 #include <MIDI.h>
 
-const int PIN_PREV = 5;
-const int PIN_NEXT = 6;
+const int PIN_PREV = 12;
+const int PIN_NEXT = 20;
 bool midiMode = true;
+
+bool lastPrevPressed = false;
+bool lastNextPressed = false;
 
 BLEDis bledis;
 BLEHidAdafruit blehid;
@@ -18,26 +21,36 @@ void setup()
     pinMode(PIN_PREV, INPUT_PULLUP);
     pinMode(PIN_NEXT, INPUT_PULLUP);
 
-    Bluefruit.configPrphBandwidth(BANDWIDTH_MAX);
-    Bluefruit.begin();
-    Bluefruit.setTxPower(4);
-    Bluefruit.setName("midi foot pedal thing");
+    
 
-    // request connection interval between 7.5 and 15ms for low latency
-    Bluefruit.Periph.setConnInterval(6, 12);
-    Bluefruit.Periph.setConnectCallback(connect_callback);
-    Bluefruit.Periph.setDisconnectCallback(disconnect_callback);
+    // for (int i = 1; i <= 20; i++)
+    // {
+    //     pinMode(i, INPUT_PULLUP);
+    // }
 
-    // device information service
-    bledis.setManufacturer("audio");
-    bledis.setModel("nrf52840");
-    bledis.begin();
 
-    blehid.begin();
+    Serial.println("starting up");
 
-    MIDI.begin(MIDI_CHANNEL_OMNI);
-    startAdvertising();
-    Serial.println("strarted");
+    // Bluefruit.configPrphBandwidth(BANDWIDTH_MAX);
+    // Bluefruit.begin();
+    // Bluefruit.setTxPower(4);
+    // Bluefruit.setName("foot pedal thing");
+
+    // // request connection interval between 7.5 and 15ms for low latency
+    // Bluefruit.Periph.setConnInterval(6, 12);
+    // Bluefruit.Periph.setConnectCallback(connect_callback);
+    // Bluefruit.Periph.setDisconnectCallback(disconnect_callback);
+
+    // // device information service
+    // bledis.setManufacturer("audio");
+    // bledis.setModel("nrf52840");
+    // bledis.begin();
+
+    // blehid.begin();
+
+    // // MIDI.begin(MIDI_CHANNEL_OMNI);
+    // startAdvertising();
+    // Serial.println("strarted");
 }
 
 void startAdvertising()
@@ -47,7 +60,7 @@ void startAdvertising()
     Bluefruit.Advertising.addAppearance(BLE_APPEARANCE_HID_KEYBOARD);
 
     Bluefruit.Advertising.addService(blehid);
-    Bluefruit.Advertising.addService(blemidi);
+    // Bluefruit.Advertising.addService(blemidi);
 
     Bluefruit.ScanResponse.addName();
     Bluefruit.Advertising.restartOnDisconnect(true);
@@ -79,4 +92,22 @@ void loop()
 {
     delay(5);
     // check buttons and things
+    bool prevPressed = !digitalRead(PIN_PREV);
+    bool nextPressed = !digitalRead(PIN_NEXT);
+
+    // for (int i = 1; i <= 20; i++)
+    // {
+    //     if (!digitalRead(i))
+    //     {
+    //         Serial.print("button ");
+    //         Serial.print(i);
+    //         Serial.println(" pressed");
+    //     }
+    // }
+
+    Serial.print("prev: ");
+    Serial.print(prevPressed);
+    Serial.print(" next: ");
+    Serial.println(nextPressed);
+
 }
