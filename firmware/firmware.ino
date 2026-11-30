@@ -2,6 +2,12 @@
 #include <bluefruit.h>
 #include <MIDI.h>
 
+#include <Arduino.h>
+#ifdef SOFTDEVICE_PRESENT
+  #include <nrf_sdm.h>
+#endif
+
+
 const int PIN_PREV = 12;
 const int PIN_NEXT = 20;
 bool midiMode = true;
@@ -111,3 +117,44 @@ void loop()
     Serial.println(nextPressed);
 
 }
+
+//puts it in deep sleep, this is just here so i dont have to desolder the battery for now
+
+
+bool isUsbConnected() {
+  return (NRF_POWER->USBREGSTATUS & POWER_USBREGSTATUS_VBUSDETECT_Msk) != 0;
+}
+
+void enterDeepSleep() {
+  // dont let it do it if usb is conencted
+  if (isUsbConnected()) {
+    return;
+  }
+
+  delay(100); 
+
+#ifdef SOFTDEVICE_PRESENT
+  uint8_t sd_en = 0;
+  (void)sd_softdevice_is_enabled(&sd_en);
+  if (sd_en) {
+    sd_power_system_off();
+  }
+#endif
+
+  // usb will wake it up again
+  NRF_POWER->SYSTEMOFF = 1;
+}
+
+void setup() {
+  Serial.begin(115200);
+  
+  
+  uint32_t resetReason = NRF_POWER->RESETREAS;
+  NRF_POWER->RESETREAS = 0xFFFFFFFF; // clear flags for next boot
+
+  if (resetReason & POWER_RESETREAS_VBUS_Msk) {
+    //the usb woke it up
+  }
+}
+
+
