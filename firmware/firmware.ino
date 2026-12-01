@@ -1,6 +1,6 @@
 #include <Adafruit_TinyUSB.h>
 #include <bluefruit.h>
-#include <MIDI.h>
+// #include <MIDI.h>
 
 #include <Arduino.h>
 #ifdef SOFTDEVICE_PRESENT
@@ -10,22 +10,26 @@
 
 const int PIN_PREV = 12;
 const int PIN_NEXT = 20;
-bool midiMode = true;
+const static int sleepTimeout = 10*60*1000; //10 min
+// bool midiMode = true;
 
 bool lastPrevPressed = false;
 bool lastNextPressed = false;
+
+int timeSinceLastPress = 0; //ms
 
 BLEDis bledis;
 BLEHidAdafruit blehid;
 BLEMidi blemidi;
 
-MIDI_CREATE_INSTANCE(BLEMidi, blemidi, MIDI);
+// MIDI_CREATE_INSTANCE(BLEMidi, blemidi, MIDI);
 
 void setup()
 {
     Serial.begin(115200);
-    pinMode(PIN_PREV, INPUT_PULLUP);
-    pinMode(PIN_NEXT, INPUT_PULLUP);
+    //set pullups
+    pinMode(PIN_PREV, INPUT_PULLUP_SENSE); //using SENSE makes it wake from deep sleep when pressed
+    pinMode(PIN_NEXT, INPUT_PULLUP_SENSE);
 
     
 
@@ -37,26 +41,33 @@ void setup()
 
     Serial.println("starting up");
 
-    // Bluefruit.configPrphBandwidth(BANDWIDTH_MAX);
-    // Bluefruit.begin();
-    // Bluefruit.setTxPower(4);
-    // Bluefruit.setName("foot pedal thing");
+    uint32_t resetReason = NRF_POWER->RESETREAS;
+    NRF_POWER->RESETREAS = 0xFFFFFFFF; // clear flags for next boot
 
-    // // request connection interval between 7.5 and 15ms for low latency
-    // Bluefruit.Periph.setConnInterval(6, 12);
-    // Bluefruit.Periph.setConnectCallback(connect_callback);
-    // Bluefruit.Periph.setDisconnectCallback(disconnect_callback);
+    if (resetReason & POWER_RESETREAS_VBUS_Msk) {
+      //the usb woke it up
+    }
 
-    // // device information service
-    // bledis.setManufacturer("audio");
-    // bledis.setModel("nrf52840");
-    // bledis.begin();
+    Bluefruit.configPrphBandwidth(BANDWIDTH_MAX);
+    Bluefruit.begin();
+    Bluefruit.setTxPower(4);
+    Bluefruit.setName("foot pedal thing");
 
-    // blehid.begin();
+    // request connection interval between 7.5 and 15ms for low latency
+    Bluefruit.Periph.setConnInterval(6, 12);
+    Bluefruit.Periph.setConnectCallback(connect_callback);
+    Bluefruit.Periph.setDisconnectCallback(disconnect_callback);
 
-    // // MIDI.begin(MIDI_CHANNEL_OMNI);
-    // startAdvertising();
-    // Serial.println("strarted");
+    // device information service
+    bledis.setManufacturer("audio");
+    bledis.setModel("nrf52840");
+    bledis.begin();
+
+    blehid.begin();
+
+    // MIDI.begin(MIDI_CHANNEL_OMNI);
+    startAdvertising();
+    Serial.println("strarted");
 }
 
 void startAdvertising()
@@ -96,25 +107,67 @@ void disconnect_callback(uint16_t conn_handle, uint8_t reason)
 
 void loop()
 {
-    delay(5);
-    // check buttons and things
+    delay(10);
+    
     bool prevPressed = !digitalRead(PIN_PREV);
     bool nextPressed = !digitalRead(PIN_NEXT);
 
-    // for (int i = 1; i <= 20; i++)
-    // {
-    //     if (!digitalRead(i))
-    //     {
-    //         Serial.print("button ");
-    //         Serial.print(i);
-    //         Serial.println(" pressed");
-    //     }
-    // }
+    if (prevPressed || nextPressed)
+    {
+        timeSinceLastPress = 0;
+    }
+    else
+    {
+        timeSinceLastPress += 5;
+    }
 
-    Serial.print("prev: ");
-    Serial.print(prevPressed);
-    Serial.print(" next: ");
-    Serial.println(nextPressed);
+    if (prevPressed && !lastPrevPressed)
+    {
+        if (Serial) {
+            Serial.println("prev pressed");
+        }
+        uint8_t keycodes[6] = { HID_KEY_ARROW_LEFT, 0, 0, 0, 0, 0 };
+        blehid.keyboardReport(0, keycodes);
+        delay(10);
+        blehid.keyRelease();
+        lastPrevPressed = true;
+    }
+    else if (!prevPressed)
+    {
+        lastPrevPressed = false;
+    }
+
+    if (nextPressed && !lastNextPressed)
+    {
+        if (Serial) {
+            Serial.println("next pressed");
+        }
+        uint8_t keycodes[6] = { HID_KEY_ARROW_RIGHT, 0, 0, 0, 0, 0 };
+        blehid.keyboardReport(0, keycodes); 
+        delay(10);
+        blehid.keyRelease();
+        lastNextPressed = true;
+    }
+    else if (!nextPressed)
+    {
+        lastNextPressed = false;
+    }
+
+   
+    if (Serial) {
+      Serial.print("prev: ");
+      Serial.print(prevPressed);
+      Serial.print(" next: ");
+      Serial.println(nextPressed);
+        
+    }
+
+    
+
+    if (timeSinceLastPress > sleepTimeout) //
+    {
+        enterDeepSleep();
+    }
 
 }
 
@@ -142,19 +195,11 @@ void enterDeepSleep() {
 #endif
 
   // usb will wake it up again
+  //set the buttons to wake it up
+  pinMode(PIN_PREV, INPUT_PULLUP_SENSE);
+  pinMode(PIN_NEXT, INPUT_PULLUP_SENSE);
   NRF_POWER->SYSTEMOFF = 1;
 }
 
-void setup() {
-  Serial.begin(115200);
-  
-  
-  uint32_t resetReason = NRF_POWER->RESETREAS;
-  NRF_POWER->RESETREAS = 0xFFFFFFFF; // clear flags for next boot
-
-  if (resetReason & POWER_RESETREAS_VBUS_Msk) {
-    //the usb woke it up
-  }
-}
 
 
